@@ -74,6 +74,45 @@ function getBaseUrl(req: Request): string {
   return `${proto}://${host}`.replace(/\/+$/, '');
 }
 
+function validatePublicTunnelUrl(raw: unknown): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === null || raw === undefined || raw === '') {
+    return { ok: true, value: null };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'टनल URL मान्य टेक्स्ट होना चाहिए।' };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  if (trimmed.length > 512) {
+    return { ok: false, error: 'टनल URL बहुत लंबा है।' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'कृपया पूरा http:// या https:// URL दर्ज करें।' };
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { ok: false, error: 'केवल http:// या https:// टनल URL की अनुमति है।' };
+  }
+  const host = parsed.hostname.toLowerCase();
+  const isBlockedPrivate =
+    host === 'localhost' ||
+    host === '0.0.0.0' ||
+    host === '::1' ||
+    host === '[::1]' ||
+    host.endsWith('.local') ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+  if (isBlockedPrivate) {
+    return { ok: false, error: 'लोकल या प्राइवेट IP की जगह पब्लिक टनल URL (जैसे trycloudflare.com) डालें।' };
+  }
+  return { ok: true, value: parsed.toString() };
+}
+
 function decoratePort(route: PortRoute, baseUrl: string): PortRoute {
   return {
     id: route.id,
@@ -88,8 +127,10 @@ function decoratePort(route: PortRoute, baseUrl: string): PortRoute {
     createdAt: route.createdAt,
     hits: route.hits,
     lastHitAt: route.lastHitAt,
+    externalTunnelUrl: route.externalTunnelUrl ?? null,
     publicUrl: `${baseUrl}/p/${route.port}/${route.slug}`,
     shortUrl: `${baseUrl}/port/${route.port}`,
+    permanentRedirectUrl: `${baseUrl}/go/${route.port}/${route.slug}`,
     apiBaseUrl: `${baseUrl}/api/v1/p/${route.port}`,
   };
 }
@@ -564,6 +605,11 @@ app.post('/api/ports', (req: Request, res: Response) => {
   }
 
   const corsEnabled = typeof body?.corsEnabled === 'boolean' ? body.corsEnabled : true;
+  const tunnelCheck = validatePublicTunnelUrl(body?.externalTunnelUrl);
+  if (!tunnelCheck.ok) {
+    res.status(400).json({ error: tunnelCheck.error });
+    return;
+  }
 
   const route: PortRoute = {
     id: `prt_${crypto.randomBytes(5).toString('hex')}`,
@@ -578,6 +624,7 @@ app.post('/api/ports', (req: Request, res: Response) => {
     createdAt: new Date().toISOString(),
     hits: 0,
     lastHitAt: null,
+    externalTunnelUrl: tunnelCheck.value,
   };
 
   indexPortRoute(route);
@@ -615,6 +662,14 @@ app.patch('/api/ports/:id', (req: Request, res: Response) => {
       return;
     }
     existing.customPayload = body.customPayload.trim();
+  }
+  if ('externalTunnelUrl' in body) {
+    const tunnelCheck = validatePublicTunnelUrl(body.externalTunnelUrl);
+    if (!tunnelCheck.ok) {
+      res.status(400).json({ error: tunnelCheck.error });
+      return;
+    }
+    existing.externalTunnelUrl = tunnelCheck.value;
   }
 
   scheduleSave();
@@ -1061,6 +1116,40 @@ app.all('/p/:port/:slug', handlePublicPortRoute);
 app.all('/p/:port/:slug/*', handlePublicPortRoute);
 app.all('/api/v1/p/:port', handlePublicPortRoute);
 app.all('/api/v1/p/:port/:slug', handlePublicPortRoute);
+
+// Permanent Redirect Route: Always keeps the same public domain URL even when a laptop tunnel URL changes
+function handlePermanentRedirect(req: Request, res: Response): void {
+  const port = parsePort(req.params.port);
+  if (!port) {
+    res.status(400).json({ ok: false, error: 'अमान्य पोर्ट नंबर।' });
+    return;
+  }
+  const slugParam = typeof req.params.slug === 'string' ? req.params.slug.toLowerCase() : null;
+  const routeId = slugParam
+    ? portByNumberAndSlug.get(`${port}:${slugParam}`)
+    : defaultPortIdByNumber.get(port);
+  const route = routeId ? portsById.get(routeId) : undefined;
+  if (!route || !route.active) {
+    res.status(404).json({ ok: false, error: `पोर्ट ${port} का सक्रिय पब्लिक रूट नहीं मिला।` });
+    return;
+  }
+
+  route.hits += 1;
+  route.lastHitAt = new Date().toISOString();
+  totalRequestsServed += 1;
+  scheduleSave();
+
+  const tunnelCheck = validatePublicTunnelUrl(route.externalTunnelUrl);
+  if (tunnelCheck.ok && tunnelCheck.value) {
+    res.redirect(302, tunnelCheck.value);
+    return;
+  }
+
+  res.redirect(302, `/p/${route.port}/${route.slug}`);
+}
+
+app.get('/go/:port', handlePermanentRedirect);
+app.get('/go/:port/:slug', handlePermanentRedirect);
 
 // Live Generated API Route Handler (O(1) lookup)
 app.all('/live/:id', (req: Request, res: Response) => {

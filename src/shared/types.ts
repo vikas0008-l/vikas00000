@@ -16,8 +16,10 @@ export interface PortRoute {
   createdAt: string;
   hits: number;
   lastHitAt: string | null;
+  externalTunnelUrl?: string | null;
   publicUrl?: string;
   shortUrl?: string;
+  permanentRedirectUrl?: string;
   apiBaseUrl?: string;
 }
 

@@ -3,6 +3,7 @@ import { Check, Copy, Play, Terminal, X, ExternalLink } from 'lucide-react';
 import type { GeneratedApi, LiveTestResult, PortRoute, TunnelConfigs } from '../shared/types';
 import { fetchTunnelConfigs, testLiveEndpoint } from '../lib/api';
 import { buildSnippets, copyText, formatDateTime, formatNumber, methodColorClass, RESPONSE_MODE_LABELS, SCHEMA_LABELS } from '../lib/format';
+import { QrCodeBox } from './QrCodeBox';
 
 interface InspectorDrawerProps {
   selectedPort: PortRoute | null;
@@ -172,6 +173,22 @@ export function InspectorDrawer({
               <p className="mt-2 text-xs text-[#64748B]">
                 शॉर्ट पोर्ट URL: <span className="font-mono text-[#334155]">{selectedPort.shortUrl}</span>
               </p>
+            )}
+            {selectedPort?.permanentRedirectUrl && (
+              <div className="mt-3 flex flex-col gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-[#475569]">फोन के लिए परमानेंट रीडायरेक्ट URL</div>
+                  <code className="mt-0.5 block truncate font-mono text-xs text-[#1D4ED8]">
+                    {selectedPort.permanentRedirectUrl}
+                  </code>
+                  {selectedPort.externalTunnelUrl && (
+                    <div className="mt-1 truncate text-[11px] text-[#15803D]">
+                      जुड़ा टनल: {selectedPort.externalTunnelUrl}
+                    </div>
+                  )}
+                </div>
+                <QrCodeBox value={selectedPort.permanentRedirectUrl} size={84} />
+              </div>
             )}
             {selectedApi && (
               <div className="mt-3 flex items-center justify-between gap-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">

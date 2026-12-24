@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
-  ArrowRight,
   Check,
   Copy,
   Database,
@@ -27,6 +26,7 @@ import { InspectorDrawer } from './components/InspectorDrawer';
 import { PortsView } from './components/PortsView';
 import { GeneratorView } from './components/GeneratorView';
 import { ExplorerView } from './components/ExplorerView';
+import { LaptopPortCard } from './components/LaptopPortCard';
 
 type ViewKey = 'overview' | 'ports' | 'generator' | 'explorer';
 
@@ -45,14 +45,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [refreshToken, setRefreshToken] = useState(0);
-
-  // Quick creator form on Overview
-  const [quickPort, setQuickPort] = useState('3001');
-  const [quickSlug, setQuickSlug] = useState('');
-  const [quickLabel, setQuickLabel] = useState('');
-  const [quickSubmitting, setQuickSubmitting] = useState(false);
-  const [quickResult, setQuickResult] = useState<PortRoute | null>(null);
-  const [quickError, setQuickError] = useState('');
 
   // Quick 5K API burst
   const [quickBursting, setQuickBursting] = useState(false);
@@ -113,47 +105,9 @@ export default function App() {
       notify(`पोर्ट ${updated.port} की सेटिंग्स अपडेट की गईं।`);
     } else {
       const created = await createPortRoute(input);
-      setQuickResult(created);
       notify(`पोर्ट ${created.port} का परमानेंट पब्लिक URL तैयार है।`);
     }
     await loadOverview();
-  }
-
-  async function handleQuickCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setQuickError('');
-    const numPort = Number(quickPort);
-    if (!Number.isInteger(numPort) || numPort < 1 || numPort > 65535) {
-      setQuickError('कृपया 1 से 65535 के बीच सही पोर्ट नंबर डालें।');
-      return;
-    }
-
-    setQuickSubmitting(true);
-    try {
-      const slug = quickSlug.trim() || `app-${numPort}`;
-      const label = quickLabel.trim() || `पोर्ट ${numPort} पब्लिक सेवा`;
-      const created = await createPortRoute({
-        port: numPort,
-        slug,
-        label,
-        responseMode: 'json',
-        corsEnabled: true,
-        customPayload: JSON.stringify(
-          { port: numPort, slug, message: 'PortSetu परमानेंट पब्लिक डोमेन सक्रिय है।' },
-          null,
-          2,
-        ),
-      });
-      setQuickResult(created);
-      setQuickSlug('');
-      setQuickLabel('');
-      notify(`पोर्ट ${numPort} का पब्लिक URL बन गया।`);
-      await loadOverview();
-    } catch (err) {
-      setQuickError(err instanceof Error ? err.message : 'URL बनाने में त्रुटि आई।');
-    } finally {
-      setQuickSubmitting(false);
-    }
   }
 
   async function handleQuickBurst() {
@@ -350,14 +304,17 @@ export default function App() {
             <div className="space-y-6">
               <div>
                 <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]">
-                  पोर्ट से पब्लिक डोमेन URL और तेज़ API इंजन
+                  लैपटॉप पोर्ट का पब्लिक डोमेन URL निकालें
                 </h1>
                 <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#64748B]">
-                  किसी भी पोर्ट नंबर को स्थायी पब्लिक HTTPS URL दें और एक सेकंड में हज़ारों कॉल करने योग्य API एंडपॉइंट तैयार करें।
+                  बिना GitHub या पूरा प्रोजेक्ट बैकएंड डाले — बस पोर्ट नंबर डालें, फोन के लिए QR व स्थायी पब्लिक URL पाएं और ज़रूरत पड़ने पर प्रति सेकंड हज़ारों API भी बनाएं।
                 </p>
               </div>
 
-              {/* Clean 4-column KPI strip (flat, single border container with hairlines) */}
+              {/* Primary Phone-Ready Laptop Port -> Public URL + QR Card */}
+              <LaptopPortCard ports={ports} onRefresh={loadOverview} onNotify={notify} />
+
+              {/* Clean 4-column KPI strip */}
               <div className="grid grid-cols-2 divide-y divide-[#E2E8F0] rounded-lg border border-[#E2E8F0] bg-white md:grid-cols-4 md:divide-x md:divide-y-0">
                 <div className="p-5">
                   <div className="text-xs font-medium text-[#64748B]">सक्रिय पोर्ट डोमेन</div>
@@ -396,146 +353,51 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Primary Workspace Split: Quick Port URL Creator + Throughput Chart */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <section className="rounded-lg border border-[#E2E8F0] bg-white p-5 lg:col-span-5">
-                  <h2 className="text-sm font-semibold text-[#0F172A]">त्वरित पोर्ट पब्लिक URL बनाएं</h2>
-                  <p className="mt-1 text-xs text-[#64748B]">
-                    पोर्ट नंबर दर्ज करें और तुरंत परमानेंट पब्लिक URL प्राप्त करें।
-                  </p>
-
-                  <form onSubmit={handleQuickCreate} className="mt-4 space-y-3.5">
-                    {quickError && (
-                      <div className="rounded border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]">
-                        {quickError}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="quick-port" className="mb-1 block text-xs font-medium text-[#334155]">
-                          पोर्ट नंबर
-                        </label>
-                        <input
-                          id="quick-port"
-                          type="number"
-                          min={1}
-                          max={65535}
-                          required
-                          value={quickPort}
-                          onChange={(e) => setQuickPort(e.target.value)}
-                          placeholder="8080"
-                          className="w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-sm tabular-nums text-[#0F172A]"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="quick-slug" className="mb-1 block text-xs font-medium text-[#334155]">
-                          स्लग (वैकल्पिक)
-                        </label>
-                        <input
-                          id="quick-slug"
-                          type="text"
-                          value={quickSlug}
-                          onChange={(e) => setQuickSlug(e.target.value)}
-                          placeholder="my-service"
-                          className="w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-sm text-[#0F172A]"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label htmlFor="quick-label" className="mb-1 block text-xs font-medium text-[#334155]">
-                        सेवा विवरण (वैकल्पिक)
-                      </label>
-                      <input
-                        id="quick-label"
-                        type="text"
-                        value={quickLabel}
-                        onChange={(e) => setQuickLabel(e.target.value)}
-                        placeholder="उदा. मेन बैकएंड सर्वर"
-                        className="w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={quickSubmitting}
-                      className="inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#1D4ED8] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1E40AF] disabled:opacity-60"
-                    >
-                      <span>{quickSubmitting ? 'बन रहा है...' : 'परमानेंट URL बनाएं'}</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </form>
-
-                  {quickResult && (
-                    <div className="mt-4 border-t border-[#E2E8F0] pt-4">
-                      <div className="text-xs font-medium text-[#15803D]">
-                        पोर्ट :{quickResult.port} का पब्लिक URL तैयार है
-                      </div>
-                      <div className="mt-2 flex items-center gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-2">
-                        <code className="min-w-0 flex-1 truncate font-mono text-xs text-[#0F172A]">
-                          {quickResult.publicUrl}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy('quick', quickResult.publicUrl || '')}
-                          className="shrink-0 rounded border border-[#CBD5E1] bg-white px-2.5 py-1 text-xs font-medium text-[#334155] hover:bg-[#F1F5F9]"
-                        >
-                          {copiedId === 'quick' ? 'कॉपी हुआ' : 'कॉपी'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </section>
-
-                <section className="flex flex-col justify-between rounded-lg border border-[#E2E8F0] bg-white p-5 lg:col-span-7">
+              {/* Throughput Chart */}
+              <section className="rounded-lg border border-[#E2E8F0] bg-white p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h2 className="text-sm font-semibold text-[#0F172A]">प्रति सेकंड API जनरेशन</h2>
-                        <p className="mt-0.5 text-xs text-[#64748B]">
-                          तुरंत 5,000 लाइव API बनाएं या विस्तृत कंट्रोल के लिए जनरेटर खोलें।
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleQuickBurst}
-                          disabled={quickBursting}
-                          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:opacity-60"
-                        >
-                          <Zap className="h-3.5 w-3.5 text-[#1D4ED8]" />
-                          <span>{quickBursting ? 'बन रहा है...' : '+5,000 API'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setView('generator')}
-                          className="whitespace-nowrap shrink-0 text-xs font-medium text-[#1D4ED8] hover:underline"
-                        >
-                          पूरा जनरेटर
-                        </button>
-                      </div>
-                    </div>
-
-                    <ThroughputChart bursts={overview?.recentBursts ?? []} />
+                    <h2 className="text-sm font-semibold text-[#0F172A]">प्रति सेकंड API जनरेशन</h2>
+                    <p className="mt-0.5 text-xs text-[#64748B]">
+                      तुरंत 5,000 लाइव API बनाएं या विस्तृत कंट्रोल के लिए जनरेटर खोलें।
+                    </p>
                   </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-3 text-xs text-[#64748B]">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Activity className="h-3.5 w-3.5" />
-                      <span>अंतिम बैच: {formatNumber(overview?.lastBurstRatePerSec ?? 0)} API/sec</span>
-                    </span>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setView('explorer')}
-                      className="font-medium text-[#1D4ED8] hover:underline"
+                      onClick={handleQuickBurst}
+                      disabled={quickBursting}
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC] disabled:opacity-60"
                     >
-                      API एक्सप्लोरर में देखें
+                      <Zap className="h-3.5 w-3.5 text-[#1D4ED8]" />
+                      <span>{quickBursting ? 'बन रहा है...' : '+5,000 API'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setView('generator')}
+                      className="whitespace-nowrap shrink-0 text-xs font-medium text-[#1D4ED8] hover:underline"
+                    >
+                      पूरा जनरेटर
                     </button>
                   </div>
-                </section>
-              </div>
+                </div>
+
+                <ThroughputChart bursts={overview?.recentBursts ?? []} />
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-3 text-xs text-[#64748B]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5" />
+                    <span>अंतिम बैच: {formatNumber(overview?.lastBurstRatePerSec ?? 0)} API/sec</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setView('explorer')}
+                    className="font-medium text-[#1D4ED8] hover:underline"
+                  >
+                    API एक्सप्लोरर में देखें
+                  </button>
+                </div>
+              </section>
 
               {/* Recent Mapped Ports */}
               <section className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">

@@ -1,70 +1,82 @@
-
-name: Build and Publish PortSetu Release
+name: Build and Release
 
 on:
   push:
+    branches:
+      - main
     tags:
-      - "v*"
+      - 'v*'
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-release:
+  build:
+    name: Lint, Build & Package
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "22.18.0"
-          cache: npm
+          node-version: '22'
 
       - name: Install dependencies
-        run: npm install
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Type check
+        run: npm run lint
 
       - name: Build frontend
         run: npm run build
 
-      - name: Prepare release package
-        shell: bash
+      - name: Package release archive
         run: |
-          mkdir -p release/PortSetu
+          mkdir -p release
+          tar -czf release/portsetu-release.tar.gz \
+            dist \
+            server.ts \
+            src/shared/types.ts \
+            package.json \
+            .env.example \
+            metadata.json
+          sha256sum release/portsetu-release.tar.gz > release/portsetu-release.tar.gz.sha256
 
-          git ls-files -z | tar --null -T - -cf - | \
-            tar -xf - -C release/PortSetu
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: portsetu-release
+          path: release/
+          retention-days: 30
 
-          cp -a dist release/PortSetu/dist
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
-          cat > release/PortSetu/RELEASE-INSTRUCTIONS.txt <<'EOF'
-          PortSetu Release
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: portsetu-release
+          path: release/
 
-          Requirements:
-          - Node.js 22.18.0 or newer
-          - npm
-
-          Installation:
-          1. Extract this ZIP.
-          2. Open a terminal inside the extracted PortSetu folder.
-          3. Run: npm install
-          4. Run: npm start
-          5. Open: http://localhost:3000
-
-          Configure environment variables using .env.example.
-          Keep your real API keys private.
-          EOF
-
-          cd release
-          zip -r "../PortSetu-${GITHUB_REF_NAME}.zip" PortSetu
-
-      - name: Publish GitHub Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: PortSetu ${{ github.ref_name }}
           generate_release_notes: true
-          files: PortSetu-${{ github.ref_name }}.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: |
+            release/portsetu-release.tar.gz
+            release/portsetu-release.tar.gz.sha256

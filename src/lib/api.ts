@@ -38,6 +38,7 @@ export async function createPortRoute(input: {
   responseMode: ResponseMode;
   customPayload: string;
   corsEnabled: boolean;
+  externalTunnelUrl?: string | null;
 }): Promise<PortRoute> {
   const res = await fetch('/api/ports', {
     method: 'POST',
@@ -49,7 +50,9 @@ export async function createPortRoute(input: {
 
 export async function updatePortRoute(
   id: string,
-  patch: Partial<Pick<PortRoute, 'active' | 'corsEnabled' | 'label' | 'responseMode' | 'customPayload'>>,
+  patch: Partial<
+    Pick<PortRoute, 'active' | 'corsEnabled' | 'label' | 'responseMode' | 'customPayload' | 'externalTunnelUrl'>
+  >,
 ): Promise<PortRoute> {
   const res = await fetch(`/api/ports/${encodeURIComponent(id)}`, {
     method: 'PATCH',
