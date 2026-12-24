@@ -1,0 +1,70 @@
+
+name: Build and Publish PortSetu Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Prepare release package
+        shell: bash
+        run: |
+          mkdir -p release/PortSetu
+
+          git ls-files -z | tar --null -T - -cf - | \
+            tar -xf - -C release/PortSetu
+
+          cp -a dist release/PortSetu/dist
+
+          cat > release/PortSetu/RELEASE-INSTRUCTIONS.txt <<'EOF'
+          PortSetu Release
+
+          Requirements:
+          - Node.js 22.18.0 or newer
+          - npm
+
+          Installation:
+          1. Extract this ZIP.
+          2. Open a terminal inside the extracted PortSetu folder.
+          3. Run: npm install
+          4. Run: npm start
+          5. Open: http://localhost:3000
+
+          Configure environment variables using .env.example.
+          Keep your real API keys private.
+          EOF
+
+          cd release
+          zip -r "../PortSetu-${GITHUB_REF_NAME}.zip" PortSetu
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PortSetu ${{ github.ref_name }}
+          generate_release_notes: true
+          files: PortSetu-${{ github.ref_name }}.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
