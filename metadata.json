@@ -1,0 +1,6 @@
+{
+  "name": "PortSetu",
+  "description": "पोर्ट के हिसाब से परमानेंट पब्लिक डोमेन URL बनाएं और प्रति सेकंड हज़ारों लाइव API एंडपॉइंट जनरेट व टेस्ट करें।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
